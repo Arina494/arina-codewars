@@ -1,0 +1,215 @@
+import json
+
+IN_FILE = "V_1_data.json"
+OUT_FILE = "result.json"
+
+DELIVERED = "Доставлен"
+FIELDS = [
+    "order_uuid",
+    "customer",
+    "status",
+    "price",
+    "start_date",
+    "end_date",
+    "delivery_days",
+]
+
+
+class Order:
+    """Обычный заказ магазина."""
+
+    def __init__(self, order_id, customer, status, price,
+                 start_date, end_date, delivery_days):
+        # Номер заказа закрыт внутри класса
+        self.__uuid = order_id
+        self.customer = customer
+        self.status = status
+        self.price = price
+        self.start_date = start_date
+        self.end_date = end_date
+        self.delivery_days = delivery_days
+
+    def get_uuid(self):
+        """Вернуть номер заказа."""
+        return self.__uuid
+
+    def is_delivered(self):
+        """Заказ доставлен?"""
+        return self.status == DELIVERED
+
+    def __str__(self):
+        return (f"Заказ {self.__uuid}: {self.customer}, "
+                f"{self.status}, {self.price} руб.")
+
+    def __eq__(self, other):
+        if not isinstance(other, Order):
+            return False
+        return self.__uuid == other.__uuid
+
+
+class DeliveredOrder(Order):
+    """Доставленный заказ."""
+
+    def __init__(self, order_id, customer, status, price,
+                 start_date, end_date, delivery_days):
+        super().__init__(order_id, customer, status, price,
+                         start_date, end_date, delivery_days)
+
+    def is_fast(self, limit=7):
+        """Доставка заняла не больше limit дней?"""
+        return self.delivery_days <= limit
+
+    def __str__(self):
+        return (f"Доставлен заказ {self.get_uuid()}: {self.customer}, "
+                f"{self.price} руб., {self.delivery_days} дн.")
+
+
+def make_order(item):
+    """Собрать объект заказа из словаря."""
+    if not isinstance(item, dict):
+        raise TypeError("элемент должен быть словарём")
+
+    for key in FIELDS:
+        if key not in item:
+            raise KeyError(key)
+
+    order_id = item["order_uuid"]
+    customer = item["customer"]
+    status = item["status"]
+    price = int(item["price"])
+    start_date = item["start_date"]
+    end_date = item["end_date"]
+    days = int(item["delivery_days"])
+
+    if status == DELIVERED:
+        return DeliveredOrder(order_id, customer, status, price,
+                              start_date, end_date, days)
+    return Order(order_id, customer, status, price,
+                 start_date, end_date, days)
+
+
+def read_orders(path):
+    """Прочитать JSON-файл и вернуть список заказов."""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        print("Ошибка: файл не найден —", path)
+        return []
+    except json.JSONDecodeError as e:
+        print("Ошибка: некорректный JSON —", e)
+        return []
+
+    if not isinstance(data, list):
+        print("Ошибка: в файле должен быть список заказов")
+        return []
+
+    orders = []
+    for item in data:
+        try:
+            order = make_order(item)
+        except KeyError as e:
+            print("Пропущен заказ: нет поля", e)
+            continue
+        except (TypeError, ValueError) as e:
+            print("Пропущен заказ: неверные данные —", e)
+            continue
+
+        if order not in orders:
+            orders.append(order)
+
+    return orders
+
+
+def count_statuses(orders):
+    """Посчитать заказы по статусам."""
+    counts = {}
+    for order in orders:
+        status = order.status
+        counts[status] = counts.get(status, 0) + 1
+    return counts
+
+
+def delivered_total(orders):
+    """Сумма всех доставленных заказов."""
+    total = 0
+    for order in orders:
+        if order.is_delivered():
+            total += order.price
+    return total
+
+
+def best_customer(orders):
+    """Лучший клиент по сумме доставленных заказов."""
+    sums = {}
+    for order in orders:
+        if order.is_delivered():
+            name = order.customer
+            sums[name] = sums.get(name, 0) + order.price
+
+    if not sums:
+        return None, 0
+
+    name = max(sums, key=lambda x: (sums[x], x))
+    return name, sums[name]
+
+
+def fastest_orders(orders):
+    """Самые быстрые доставленные заказы."""
+    delivered = []
+    for order in orders:
+        if order.is_delivered():
+            delivered.append(order)
+
+    if not delivered:
+        return []
+
+    min_days = min(order.delivery_days for order in delivered)
+    result = []
+    for order in delivered:
+        if order.delivery_days == min_days:
+            result.append(order)
+    return result
+
+
+def build_result(orders):
+    """Собрать все ответы в словарь."""
+    name, total = best_customer(orders)
+
+    fastest = []
+    for order in fastest_orders(orders):
+        fastest.append({
+            "start_date": order.start_date,
+            "delivery_days": order.delivery_days,
+            "end_date": order.end_date,
+            "customer": order.customer,
+        })
+
+    result = {
+        "status_counts": count_statuses(orders),
+        "best_customer": {"name": name, "total": total},
+        "delivered_sum": delivered_total(orders),
+        "fastest_delivered": fastest,
+    }
+    return result
+
+
+def write_result(path, result):
+    """Записать результат в JSON-файл."""
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(result, f, ensure_ascii=False, indent=4)
+    except OSError as e:
+        print("Ошибка записи файла —", e)
+        return False
+    return True
+
+
+def main():
+    orders = read_orders(IN_FILE)
+    result = build_result(orders)
+    write_result(OUT_FILE, result)
+
+
+if __name__ == "__main__":
+    main()
