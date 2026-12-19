@@ -1,0 +1,21 @@
+{
+    "status_counts": {
+        "Отменен": 73,
+        "В пути": 39,
+        "Оформлен": 33,
+        "Доставлен": 155
+    },
+    "best_customer": {
+        "name": "Jan",
+        "total": 13398
+    },
+    "delivered_sum": 483225,
+    "fastest_delivered": [
+        {
+            "start_date": "29.11.2026",
+            "delivery_days": 5,
+            "end_date": "04.12.2026",
+            "customer": "Cesar"
+        }
+    ]
+}
